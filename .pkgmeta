@@ -1,0 +1,12 @@
+package-as: GoblinProbe
+enable-nolib-creation: no
+license-output: LICENSE
+
+move-folders:
+  GoblinProbe/GoblinProbe: GoblinProbe
+
+ignore:
+  - .github
+  - .gitignore
+  - docs
+  - README.md

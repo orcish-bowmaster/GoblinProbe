@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: GoblinProbe
+## Notes: Lightweight per-addon CPU/hitch profiler, post-GC memory leak detector, and BugGrabber-safe Lua error & taint catcher for WoW Forever. /gprobe
+## IconTexture: Interface\AddOns\GoblinProbe\Media\GoblinProbe
+## Version: 0.1.0
+## Author: orcish-bowmaster
+## X-Part-Of: GoblinWorks
+## Category: Development Tools
+## SavedVariables: GoblinProbeDB
+## AddonCompartmentFunc: GoblinProbe_OnAddonCompartmentClick
+
+Core.lua
+Profiler.lua
+Errors.lua
+UI.lua
