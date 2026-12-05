@@ -122,7 +122,158 @@ local function EnsureDB()
     if type(GoblinProbeDB.taintLog) ~= "table" then
         GoblinProbeDB.taintLog = {}
     end
+    if type(GoblinProbeDB.addonSets) ~= "table" then
+        GoblinProbeDB.addonSets = {}
+    end
+    if type(GoblinProbeDB.addonSetOrder) ~= "table" then
+        GoblinProbeDB.addonSetOrder = {}
+    end
     return GoblinProbeDB
+end
+
+Core.GOBLIN_SUITE = {
+    { name = "GoblinFrame",   slash = "/gf",       fn = "GoblinFrame_OnAddonCompartmentClick",   desc = "Unit Frames & HUD" },
+    { name = "GoblinStacks",  slash = "/gstacks",  fn = "GoblinStacks_OnAddonCompartmentClick",  desc = "Consumables & Restock" },
+    { name = "GoblinExpress", slash = "/gexpress", fn = "GoblinExpress_OnAddonCompartmentClick", desc = "Fast Mail & Inbox" },
+    { name = "GoblinIntel",   slash = "/gintel",   fn = "GoblinIntel_OnAddonCompartmentClick",   desc = "Combat Log & XP" },
+    { name = "GoblinProbe",   slash = "/gprobe",   fn = "GoblinProbe_OnAddonCompartmentClick",   desc = "Profiler & Errors" },
+    { name = "GoblinMixer",   slash = "/gmix",     fn = "GoblinMixer_OnAddonCompartmentClick",   desc = "Audio & Presets" },
+    { name = "GoblinKeys",    slash = "/gkeys",    fn = "GoblinKeys_OnAddonCompartmentClick",    desc = "Keybind Backups" },
+    { name = "GoblinTempo",   slash = "/gtempo",   fn = "GoblinTempo_OnAddonCompartmentClick",   desc = "Cast & Swing Bar" },
+    { name = "GoblinFocus",   slash = "/gfocus",   fn = "GoblinFocus_OnAddonCompartmentClick",   desc = "Target & Focus" },
+    { name = "GoblinMeter",   slash = "/gmeter",   fn = "GoblinMeter_OnAddonCompartmentClick",   desc = "Damage Meter" },
+}
+
+function Core.GetAddOnStatus(addonName)
+    local loaded = Core.IsAddOnLoaded(addonName)
+    local exists = false
+    local enabled = false
+    local n = Core.GetNumAddOns()
+    local charName = (type(UnitName) == "function" and UnitName("player")) or nil
+    for i = 1, n do
+        local nm = Core.GetAddOnName(i)
+        if nm == addonName then
+            exists = true
+            if C_AddOns and type(C_AddOns.GetAddOnEnableState) == "function" then
+                local ok, st = pcall(C_AddOns.GetAddOnEnableState, addonName, charName)
+                if ok and type(st) == "number" then
+                    enabled = (st > 0)
+                end
+            else
+                enabled = loaded
+            end
+            break
+        end
+    end
+    return exists, loaded, enabled
+end
+
+function Core.OpenGoblinAddon(entry)
+    if not entry then return end
+    if entry.name == ADDON_NAME then
+        ns.Print("GoblinProbe is already open.")
+        return
+    end
+    if not Core.IsAddOnLoaded(entry.name) then
+        ns.Print(entry.name .. " is not loaded. Enable it in AddOns or an Addon Set.")
+        return
+    end
+    local fn = entry.fn and _G[entry.fn]
+    if type(fn) == "function" then
+        pcall(fn)
+        return
+    end
+    ns.Print("Use " .. tostring(entry.slash) .. " to open " .. tostring(entry.name) .. ".")
+end
+
+function Core.SaveAddonSet(setName)
+    local name = tostring(setName or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then
+        ns.Print("Enter a name for the Addon Set first.")
+        return false
+    end
+    local db = EnsureDB()
+    local list = {}
+    local n = Core.GetNumAddOns()
+    local charName = (type(UnitName) == "function" and UnitName("player")) or nil
+    for i = 1, n do
+        local nm = Core.GetAddOnName(i)
+        if type(nm) == "string" and nm ~= "" and not nm:match("^Blizzard_") then
+            local isOn = false
+            if C_AddOns and type(C_AddOns.GetAddOnEnableState) == "function" then
+                local ok, st = pcall(C_AddOns.GetAddOnEnableState, nm, charName)
+                if ok and type(st) == "number" and st > 0 then
+                    isOn = true
+                end
+            elseif Core.IsAddOnLoaded(nm) then
+                isOn = true
+            end
+            if isOn then
+                list[#list + 1] = nm
+            end
+        end
+    end
+    if not db.addonSets[name] then
+        db.addonSetOrder[#db.addonSetOrder + 1] = name
+    end
+    db.addonSets[name] = {
+        addons = list,
+        count = #list,
+        ts = (type(GetServerTime) == "function" and GetServerTime()) or 0,
+    }
+    ns.Print(string.format("Saved Addon Set '%s' (%d enabled addons).", name, #list))
+    return true
+end
+
+function Core.ApplyAddonSet(setName)
+    if InCombatLockdown and InCombatLockdown() then
+        ns.Print("Cannot switch Addon Sets during combat.")
+        return false
+    end
+    local db = EnsureDB()
+    local rec = db.addonSets[setName]
+    if not rec or type(rec.addons) ~= "table" then
+        ns.Print("Addon Set not found: " .. tostring(setName))
+        return false
+    end
+    if not (C_AddOns and type(C_AddOns.EnableAddOn) == "function" and type(C_AddOns.DisableAddOn) == "function") then
+        ns.Print("C_AddOns enable/disable API unavailable.")
+        return false
+    end
+    local keep = {}
+    for i = 1, #rec.addons do
+        keep[rec.addons[i]] = true
+    end
+    keep[ADDON_NAME] = true -- Always keep GoblinProbe enabled
+    local n = Core.GetNumAddOns()
+    for i = 1, n do
+        local nm = Core.GetAddOnName(i)
+        if type(nm) == "string" and nm ~= "" and not nm:match("^Blizzard_") then
+            if keep[nm] then
+                pcall(C_AddOns.EnableAddOn, nm)
+            else
+                pcall(C_AddOns.DisableAddOn, nm)
+            end
+        end
+    end
+    ns.Print("Applying Addon Set '" .. tostring(setName) .. "' and reloading UI...")
+    if type(ReloadUI) == "function" then
+        ReloadUI()
+    end
+    return true
+end
+
+function Core.DeleteAddonSet(setName)
+    local db = EnsureDB()
+    if not db.addonSets[setName] then return false end
+    db.addonSets[setName] = nil
+    for i = #db.addonSetOrder, 1, -1 do
+        if db.addonSetOrder[i] == setName then
+            table.remove(db.addonSetOrder, i)
+        end
+    end
+    ns.Print("Deleted Addon Set '" .. tostring(setName) .. "'.")
+    return true
 end
 
 function Core.DB()

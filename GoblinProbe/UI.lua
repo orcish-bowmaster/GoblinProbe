@@ -30,6 +30,10 @@ local tabPanels = {}
 local cpuRows = {}
 local memRows = {}
 local errRows = {}
+local suiteRows = {}
+local setRows = {}
+local setNameBox
+local setScrollOffset = 0
 
 local cpuStatusText
 local memStatusText
@@ -242,7 +246,7 @@ local function SelectTab(idx)
     if Profiler and Profiler.SetActiveTab then
         Profiler.SetActiveTab(idx)
     end
-    for i = 1, 3 do
+    for i = 1, 4 do
         if tabPanels[i] then
             if i == idx then tabPanels[i]:Show() else tabPanels[i]:Hide() end
         end
@@ -365,6 +369,57 @@ function UI.Refresh()
             errDetailText:SetText("|cff88dd88No Lua errors or taint events recorded.|r")
         end
     end
+
+    -- Tab 4: GoblinWorks Hub & Addon Sets
+    if activeTab == 4 then
+        for i = 1, #Core.GOBLIN_SUITE do
+            local entry = Core.GOBLIN_SUITE[i]
+            local r = suiteRows[i]
+            if r and entry then
+                local exists, loaded, enabled = Core.GetAddOnStatus(entry.name)
+                local badge
+                if loaded then
+                    badge = "|cff88ee88Loaded|r"
+                elseif exists and enabled then
+                    badge = "|cffffd100Reload|r"
+                elseif exists then
+                    badge = "|cff888888Disabled|r"
+                else
+                    badge = "|cff555555Not Installed|r"
+                end
+                r.nameFs:SetText(string.format("|cffffd100%s|r  %s", entry.name, badge))
+                r.descFs:SetText("|cff9f9480" .. entry.desc .. " (" .. entry.slash .. ")|r")
+                if r.openBtn then
+                    if loaded and entry.name ~= ns.ADDON_NAME then
+                        r.openBtn:Enable()
+                        r.openBtn:SetAlpha(1.0)
+                    else
+                        r.openBtn:Disable()
+                        r.openBtn:SetAlpha(0.45)
+                    end
+                end
+            end
+        end
+
+        local db = Core.DB()
+        local order = db.addonSetOrder or {}
+        local maxOff = math.max(0, #order - 5)
+        if setScrollOffset > maxOff then setScrollOffset = maxOff end
+        if setScrollOffset < 0 then setScrollOffset = 0 end
+        for i = 1, 5 do
+            local r = setRows[i]
+            local sName = order[i + setScrollOffset]
+            local rec = sName and db.addonSets[sName]
+            if sName and rec then
+                r.setName = sName
+                r.nameFs:SetText(string.format("|cffffd100%s|r  |cff9f9480(%d addons)|r", sName, rec.count or #(rec.addons or {})))
+                r:Show()
+            else
+                r.setName = nil
+                r:Hide()
+            end
+        end
+    end
 end
 
 function UI.RefreshIfOpen()
@@ -419,9 +474,9 @@ local function BuildMainWindow()
     reportBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
 
     -- Tabs
-    local tabNames = { "CPU & Hitches", "Memory & Leaks", "Lua Errors & Taint" }
-    for i = 1, 3 do
-        local tb = MakeButton(frame, 130, 24, tabNames[i], function() SelectTab(i) end, i == 1)
+    local tabNames = { "CPU & Hitches", "Memory & Leaks", "Errors & Taint", "Hub & Sets" }
+    for i = 1, 4 do
+        local tb = MakeButton(frame, 114, 24, tabNames[i], function() SelectTab(i) end, i == 1)
         if i == 1 then
             tb:SetPoint("TOPLEFT", 14, -46)
         else
@@ -639,6 +694,118 @@ local function BuildMainWindow()
     errDetailText:SetJustifyH("LEFT")
     errDetailText:SetJustifyV("TOP")
 
+    -- ---- TAB 4: GoblinWorks Hub & Addon Sets ----
+    local p4 = tabPanels[4]
+    local hubHdr = p4:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    hubHdr:SetPoint("TOPLEFT", 12, -10)
+    hubHdr:SetText("|cffffd100GoblinWorks Suite Launcher|r  |cff9f9480(1-click open any loaded GoblinWorks addon)|r")
+
+    local colW = 308
+    for i = 1, #Core.GOBLIN_SUITE do
+        local entry = Core.GOBLIN_SUITE[i]
+        local col = (i <= 5) and 0 or 1
+        local rowIdx = (i <= 5) and i or (i - 5)
+        local row = CreateFrame("Frame", nil, p4, "BackdropTemplate")
+        row:SetSize(colW, 38)
+        row:SetPoint("TOPLEFT", 12 + col * (colW + 12), -32 - (rowIdx - 1) * 42)
+        row:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1,
+        })
+        row:SetBackdropColor(0.13, 0.11, 0.085, 0.85)
+        row:SetBackdropBorderColor(0.28, 0.22, 0.14, 0.80)
+
+        row.nameFs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.nameFs:SetPoint("TOPLEFT", 8, -5)
+        row.nameFs:SetWidth(220)
+        row.nameFs:SetJustifyH("LEFT")
+
+        row.descFs = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        row.descFs:SetPoint("BOTTOMLEFT", 8, 5)
+        row.descFs:SetWidth(220)
+        row.descFs:SetJustifyH("LEFT")
+
+        row.openBtn = MakeButton(row, 54, 22, "Open", function()
+            Core.OpenGoblinAddon(entry)
+        end, false)
+        row.openBtn:SetPoint("RIGHT", -6, 0)
+
+        suiteRows[i] = row
+    end
+
+    local setsHdr = p4:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    setsHdr:SetPoint("TOPLEFT", 12, -250)
+    setsHdr:SetText("|cffffd100Account-Wide Addon Sets|r  |cff9f9480(Save current enabled addons and switch with 1 click)|r")
+
+    setNameBox = CreateFrame("EditBox", nil, p4, "InputBoxTemplate")
+    setNameBox:SetSize(220, 22)
+    setNameBox:SetPoint("TOPLEFT", 18, -274)
+    setNameBox:SetAutoFocus(false)
+    setNameBox:SetScript("OnEnterPressed", function(self)
+        if Core.SaveAddonSet(self:GetText()) then
+            self:SetText("")
+            self:ClearFocus()
+            UI.Refresh()
+        end
+    end)
+
+    local saveSetBtn = MakeButton(p4, 120, 22, "Save Current Set", function()
+        if Core.SaveAddonSet(setNameBox:GetText()) then
+            setNameBox:SetText("")
+            setNameBox:ClearFocus()
+            UI.Refresh()
+        end
+    end, true)
+    saveSetBtn:SetPoint("LEFT", setNameBox, "RIGHT", 10, 0)
+
+    local setUpBtn = MakeButton(p4, 34, 22, "Up", function()
+        setScrollOffset = math.max(0, setScrollOffset - 2)
+        UI.Refresh()
+    end)
+    setUpBtn:SetPoint("TOPRIGHT", -52, -274)
+
+    local setDnBtn = MakeButton(p4, 34, 22, "Dn", function()
+        setScrollOffset = setScrollOffset + 2
+        UI.Refresh()
+    end)
+    setDnBtn:SetPoint("LEFT", setUpBtn, "RIGHT", 4, 0)
+
+    for i = 1, 5 do
+        local row = CreateFrame("Frame", nil, p4, "BackdropTemplate")
+        row:SetSize(MAIN_W - 52, 28)
+        row:SetPoint("TOPLEFT", 12, -304 - (i - 1) * 31)
+        row:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1,
+        })
+        row:SetBackdropColor(0.13, 0.11, 0.085, 0.85)
+        row:SetBackdropBorderColor(0.28, 0.22, 0.14, 0.80)
+
+        row.nameFs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.nameFs:SetPoint("LEFT", 10, 0)
+        row.nameFs:SetWidth(380)
+        row.nameFs:SetJustifyH("LEFT")
+
+        row.delBtn = MakeButton(row, 44, 20, "Del", function()
+            if row.setName then
+                Core.DeleteAddonSet(row.setName)
+                UI.Refresh()
+            end
+        end)
+        row.delBtn:SetPoint("RIGHT", -6, 0)
+
+        row.applyBtn = MakeButton(row, 114, 20, "Apply & Reload", function()
+            if row.setName then
+                Core.ApplyAddonSet(row.setName)
+            end
+        end, true)
+        row.applyBtn:SetPoint("RIGHT", row.delBtn, "LEFT", -6, 0)
+
+        setRows[i] = row
+    end
+
     SelectTab(activeTab)
     frame:Hide()
 end
@@ -703,6 +870,9 @@ SlashCmdList.GOBLINPROBE = function(msg)
         UI.Show()
     elseif cmd == "err" or cmd == "errors" then
         activeTab = 3
+        UI.Show()
+    elseif cmd == "hub" or cmd == "sets" then
+        activeTab = 4
         UI.Show()
     elseif cmd == "clear" then
         Profiler.ResetHitchAlerts()
