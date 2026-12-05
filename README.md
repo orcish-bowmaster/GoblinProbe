@@ -27,6 +27,7 @@
   <a href="#cpu-and-hitch-profiler">CPU & hitches</a> ·
   <a href="#memory-and-leak-watch">Memory watch</a> ·
   <a href="#lua-errors-and-bug-reports">Errors & reports</a> ·
+  <a href="#goblinworks-hub-and-addon-sets">Hub & sets</a> ·
   <a href="#the-goblinworks-family">GoblinWorks family</a> ·
   <a href="#get-goblinprobe">Get it</a>
 </p>
@@ -38,15 +39,16 @@ Think of **GoblinProbe** like a check-engine light for your WoW addons. When eve
 | | | |
 |---|---|---|
 | **Live CPU & Hitch Profiler** reads Blizzard's native `C_AddOnProfiler` with zero heap-walk lag (`0.00 ms` overhead on Tab 1) | **Smart Memory Trough Watch** only checks memory when you open Tab 2 (every 3s, never in combat) and flags rising post-GC troughs | **Deduplicated Lua Error Catcher** groups spammy errors cleanly, blames the real offending addon, and tags `taint` / `secret value` / `nil global` |
-| **BugGrabber Friendly** automatically subscribes to `BugGrabber` if you already use it instead of fighting over the error handler | **1-Click Anonymized Reports** strips your character name, realm, and `Player-` GUID so you can safely paste into GitHub or Discord | **Silent Alert Pill** stays hidden when healthy and lights up only on real errors, taint blocks, or hitch spikes |
+| **BugGrabber Friendly** automatically subscribes to `BugGrabber` if you already use it instead of fighting over the error handler | **1-Click Anonymized Reports** strips your character name, realm, and `Player-` GUID so you can safely paste into GitHub or Discord | **GoblinWorks Hub & Addon Sets** opens any loaded GoblinWorks addon in 1 click and saves/switches account-wide addon sets |
 
 ## What it does in plain English
 
-Type **`/gprobe`** to open the 3-tab diagnostic window:
+Type **`/gprobe`** to open the 4-tab diagnostic & control window:
 
 1. **Tab 1 - CPU & Hitches:** Shows every loaded addon ranked by how much CPU time it uses per frame (`Recent Avg`, `Encounter`, `Peak`) plus live hitch counts (`>5ms`, `>10ms`, `>50ms`).
 2. **Tab 2 - Memory & Leaks:** Shows how much RAM each addon is using, its allocation rate (`KB/s`), and whether its memory floor keeps climbing after garbage collection (`Growing Trough`).
-3. **Tab 3 - Lua Errors & Taint:** Lists every captured Lua error and Blizzard `ADDON_ACTION_BLOCKED` / `FORBIDDEN` taint event, deduplicated so one broken loop does not flood you with 500 copies.
+3. **Tab 3 - Errors & Taint:** Lists every captured Lua error and Blizzard `ADDON_ACTION_BLOCKED` / `FORBIDDEN` taint event, deduplicated so one broken loop does not flood you with 500 copies.
+4. **Tab 4 - Hub & Sets:** A 1-click launcher for the whole GoblinWorks family plus account-wide **Addon Sets** so you can swap between Raid, Leveling, and Minimal addon loadouts without clicking 30 checkboxes.
 
 ## CPU and hitch profiler
 
@@ -65,6 +67,12 @@ Type **`/gprobe`** to open the 3-tab diagnostic window:
 - Installs early at `ADDON_LOADED` so startup errors are caught too.
 - Never calls `debuglocals()` and wraps all formatting in `pcall` with a re-entrancy guard, so `16001` secret-value errors never crash the error catcher itself.
 - Click **Copy Report** on any error to open a pre-highlighted box with the WoW build (`GetBuildInfo()`), offending addon version, tags, error message, and stack trace, with your character name, realm, and player GUID automatically stripped out.
+
+## GoblinWorks hub and addon sets
+
+Open Tab 4 (**`/gprobe hub`** or **`/gprobe sets`**) to manage your whole addon setup from one place:
+- **Suite Launcher:** Lists all 10 GoblinWorks addons with their live status (`Loaded`, `Disabled`, `Reload`, or `Not Installed`) and a 1-click **Open** button for every loaded addon.
+- **Account-Wide Addon Sets:** Type a preset name (like `Raid`, `Solo`, or `Testing`) and click **Save Current Set** to snapshot your currently enabled addons. Click **Apply & Reload** out of combat to switch sets instantly. GoblinProbe always keeps itself enabled so you can never lock yourself out of your sets.
 
 ## The GoblinWorks family
 
@@ -99,7 +107,8 @@ Built and tested for **World of Warcraft Forever `1.60.1` (`## Interface: 16001`
 | `/gprobe` or `/goblinprobe` | Toggle the GoblinProbe window |
 | `/gprobe cpu` | Open directly to the CPU & Hitches tab |
 | `/gprobe mem` | Open directly to the Memory & Leaks tab |
-| `/gprobe errors` | Open directly to the Lua Errors & Taint tab |
+| `/gprobe errors` | Open directly to the Errors & Taint tab |
+| `/gprobe hub` or `/gprobe sets` | Open directly to the GoblinWorks Hub & Addon Sets tab |
 | `/gprobe report` | Open the anonymized Copy Report popup |
 | `/gprobe clear` | Clear all logged errors, taint events, and hitch alerts |
 | `/gprobe pill` | Toggle silent alert pill visibility |
